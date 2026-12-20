@@ -26,13 +26,19 @@
     </header>
     <main class="wrap" id="printPanel">
       <section class="workspace">
-        <input
-          type="file"
-          hidden
-          id="file"
-          accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,.bmp,.tif,.tiff,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.odt,.ods,.odp,.rtf,.txt"
-        />
-        <div id="drop" class="card">
+        {% macro pickers() %}
+        <div class="pickers">
+          <label class="picker primary">
+            <i data-i="file"></i>选择文档
+            <input type="file" data-picker="document" accept="{{ document_types }}" aria-label="选择文档" />
+          </label>
+          <label class="picker outline">
+            <i data-i="photo"></i>相册/拍照
+            <input type="file" data-picker="photo" accept="image/*" aria-label="相册/拍照" />
+          </label>
+        </div>
+        {% endmacro %}
+        <div id="drop" class="card" data-formats='{{ formats | tojson }}'>
           <div class="dashed"></div>
           <div id="empty">
             <div class="art">
@@ -51,7 +57,7 @@
               ><span class="mobile">选择要打印的文件</span>
             </h1>
             <p>PDF、Word、Excel、PPT、图片等 · 最大 50 MB</p>
-            <button class="primary" id="choose"><i data-i="plus"></i>选择文件</button>
+            {{ pickers() }}
           </div>
           <div id="uploading" hidden>
             <div class="spinner"></div>
@@ -59,6 +65,11 @@
             <p id="loadmsg"></p>
           </div>
         </div>
+        <details id="wechatHelp" hidden>
+          <summary>微信里找不到文档？<i data-i="down"></i></summary>
+          <label><input type="checkbox" id="allFiles" /> 选择文档时显示所有文件</label>
+          <p>勾选后再点「选择文档」。如果仍只显示相册，请点微信右上角「…」，选择「在浏览器打开」。</p>
+        </details>
         <div id="loaded" class="card" hidden>
           <div class="filename">
             <i data-i="file"></i>
@@ -200,6 +211,11 @@
     <footer class="wrap" id="printNotice">
       <i data-i="shield"></i>文件仅在内网处理，提交后清除，未提交保留约 30 分钟。
     </footer>
+    <dialog id="replaceDialog" aria-labelledby="replaceTitle">
+      <h2 id="replaceTitle">更换文件</h2>
+      {{ pickers() }}
+      <button class="x">取消</button>
+    </dialog>
     <dialog id="qr">
       <button class="x" aria-label="关闭"><i data-i="close"></i></button>
       <h2>扫码访问文印室</h2>

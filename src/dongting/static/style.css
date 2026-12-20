@@ -233,9 +233,6 @@ dialog {
   padding-bottom: 17%;
   min-height: 452px;
 }
-#drop {
-  cursor: pointer;
-}
 .dashed {
   position: absolute;
   inset: 14px;
@@ -256,9 +253,80 @@ dialog {
 #uploading p {
   margin: 9px 10px 24px;
 }
-#choose {
+.pickers {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.picker {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  gap: 8px;
+  padding: 0 18px;
+  min-width: 140px;
+  min-height: 48px;
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.picker.outline {
+  background: #fffefa;
+  color: var(--leaf);
+}
+.picker:focus-within {
+  outline: 3px solid #bc6e4e;
+  outline-offset: 3px;
+}
+.picker:active {
+  transform: scale(.97);
+}
+/* The tap lands on the native input, including in embedded webviews. */
+.picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+#replaceDialog .pickers {
+  margin: 24px 0 12px;
+}
+#replaceDialog .x {
   margin: auto;
-  min-width: 158px;
+}
+#drop[hidden] + #wechatHelp {
+  display: none;
+}
+#replaceDialog #wechatHelp {
+  text-align: left;
+  margin: 4px 0;
+}
+#wechatHelp {
+  border: 0;
+  margin: -6px 6px;
+  font-size: 14px;
+}
+#wechatHelp summary {
+  min-height: 36px;
+}
+#wechatHelp label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 40px;
+}
+#wechatHelp input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--leaf);
+}
+#wechatHelp p {
+  line-height: 1.7;
 }
 .mobile {
   display: none;
@@ -699,7 +767,7 @@ dialog p {
   }
   #drop {
     min-height: clamp(300px, 78vw, 365px);
-    padding-bottom: 14%;
+    padding-bottom: 20%;
   }
   .dashed {
     inset: 9px;
@@ -724,10 +792,15 @@ dialog p {
     font-size: 12px;
     margin: 6px 3px 16px;
   }
-  #choose {
+  .pickers {
+    gap: 8px;
+  }
+  .picker {
+    min-width: 0;
+    padding: 0 clamp(10px, 4vw, 20px);
     min-height: 44px;
     font-size: 15px;
-    min-width: 136px;
+    gap: 6px;
   }
   .card {
     border-radius: 16px;

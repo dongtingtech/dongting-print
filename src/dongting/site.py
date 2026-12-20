@@ -7,6 +7,7 @@ import qrcode
 from flask import Blueprint, Response, render_template, send_file, send_from_directory
 
 from .config import BRANDING, HOST, PORT
+from .formats import DOCUMENTS, SUPPORTED
 
 site = Blueprint("site", __name__, template_folder="templates")
 URL = f"http://{HOST}:{PORT}/"
@@ -15,7 +16,11 @@ URL = f"http://{HOST}:{PORT}/"
 @site.get("/")
 def root():
     return render_template(
-        "index.html", url=URL, guide=(BRANDING / "guide.pdf").is_file()
+        "index.html",
+        url=URL,
+        guide=(BRANDING / "guide.pdf").is_file(),
+        document_types=",".join(DOCUMENTS.values()),
+        formats=SUPPORTED,
     )
 
 

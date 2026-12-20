@@ -12,6 +12,7 @@ from waitress import serve
 
 from . import media, printer
 from .config import HOST, LAN, PORT
+from .formats import SUPPORTED
 from .scan_api import scans
 from .site import site
 
@@ -24,9 +25,6 @@ mutex = threading.Lock()
 slots = threading.BoundedSemaphore(4)
 cache_lock = threading.Lock()
 cache = (0, {})
-extensions = set(
-    "pdf png jpg jpeg webp heic heif bmp tif tiff doc docx ppt pptx xls xlsx odt ods odp rtf txt".split()
-)
 
 
 def fail(message, code=400):
@@ -163,7 +161,7 @@ def status():
 @app.post("/api/upload")
 def upload():
     ext = request.headers.get("Ext", "").lower()
-    if ext not in extensions:
+    if ext not in SUPPORTED:
         fail("不支持此格式，请转换为 PDF 后上传")
     if not request.content_length:
         fail("请选择非空文件")

@@ -229,16 +229,36 @@ function clear() {
   show("drop");
   reset();
 }
+const formats = JSON.parse($("drop").dataset.formats);
+const documentPickers = document.querySelectorAll('[data-picker="document"]');
+const documentTypes = documentPickers[0].accept;
+const wechat = /MicroMessenger/i.test(navigator.userAgent);
+show("wechatHelp", wechat);
+
+// Some WebViews offer only media for mixed filters. Keep photos separate,
+// and let WeChat users retry documents without any native filtering.
+$("allFiles").onchange = () => {
+  for (const picker of documentPickers) {
+    if ($("allFiles").checked) picker.removeAttribute("accept");
+    else picker.accept = documentTypes;
+  }
+};
+
+function extension(file) {
+  const dot = file.name.lastIndexOf(".");
+  if (dot >= 0) {
+    const ext = file.name.slice(dot + 1).toLowerCase();
+    return Object.prototype.hasOwnProperty.call(formats, ext) ? ext : null;
+  }
+  // Android content providers can return a display name without a suffix.
+  return Object.keys(formats).find((ext) => formats[ext] === file.type.toLowerCase());
+}
+
 async function load(file) {
   if (!file || printing || uploading) return;
   if (file.size > 50 * 1024 * 1024 || !file.size) return toast("文件不能为空，且不能超过 50 MB");
-  const ext = file.name.split(".").pop().toLowerCase();
-  if (
-    !$("file")
-      .accept.split(",")
-      .includes("." + ext)
-  )
-    return toast("暂不支持此格式，请先导出为 PDF");
+  const ext = extension(file);
+  if (!ext) return toast("暂不支持此格式，请先导出为 PDF 或 JPG");
   if (doc) clear();
   uploading = true;
   update();
@@ -261,14 +281,21 @@ async function load(file) {
     update();
   }
 }
-$("drop").onclick = () => {
-  if (!uploading) $("file").click();
+const replaceDialog = $("replaceDialog");
+$("replace").onclick = () => {
+  replaceDialog.querySelector(".x").before($("wechatHelp"));
+  replaceDialog.showModal();
 };
-$("replace").onclick = () => $("file").click();
-$("file").onchange = (e) => {
-  load(e.target.files[0]);
-  e.target.value = "";
-};
+replaceDialog.onclose = () => $("drop").after($("wechatHelp"));
+for (const picker of document.querySelectorAll("[data-picker]")) {
+  picker.onchange = () => {
+    const file = picker.files[0];
+    picker.value = "";
+    if (!file) return;
+    if (replaceDialog.open) replaceDialog.close();
+    load(file);
+  };
+}
 for (const event of ["dragover", "drop"]) window.addEventListener(event, (e) => e.preventDefault());
 $("drop").ondragover = () => $("drop").classList.add("over");
 $("drop").ondragleave = () => $("drop").classList.remove("over");
