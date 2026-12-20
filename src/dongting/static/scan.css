@@ -1,0 +1,212 @@
+.bar {
+  position: relative;
+}
+.bar nav {
+  display: flex;
+  gap: 4px;
+  background: #eaece5;
+  padding: 4px;
+  border-radius: 14px;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.bar nav button {
+  padding: 0 23px;
+  color: #65726c;
+  font-size: 16px;
+}
+.bar nav [aria-pressed="true"] {
+  background: white;
+  color: var(--leaf);
+  box-shadow: 0 2px 6px #1d312b16;
+  font-weight: 600;
+}
+#scanEmpty {
+  background: #fffefa url(lake.svg) no-repeat center bottom/100% auto;
+  text-align: center;
+  min-height: 521px;
+  display: grid;
+  place-items: center;
+  padding: 25px 20px 135px;
+}
+.machine {
+  width: 105px;
+  height: auto;
+  margin: 0 auto 15px;
+}
+#placement {
+  line-height: 1.8;
+  margin: 12px auto;
+  max-width: 360px;
+  color: #435b51;
+}
+#scanOptions {
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+#scanSettings select,
+#pin {
+  width: 61%;
+}
+#pin {
+  border: var(--line);
+  border-radius: 10px;
+  height: 42px;
+  padding: 0 10px;
+  font-size: 16px;
+}
+.scanInfo {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 15px;
+  padding: 14px;
+  background: #f2f6f1;
+  border-radius: 12px;
+  color: var(--leaf);
+}
+.scanInfo i {
+  margin-top: 3px;
+}
+.scanInfo p {
+  color: #455f53;
+  line-height: 1.75;
+}
+#scanStart,
+#scanStop {
+  width: 100%;
+}
+#scanStatus {
+  padding-top: 18px;
+  text-align: center;
+  color: var(--leaf);
+  font-size: 14px;
+}
+#scanStatus:not(:empty) {
+  padding-bottom: 13px;
+}
+#scanStatus:not(:empty):before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #c7d3ca;
+  border-top-color: var(--leaf);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin-right: 7px;
+}
+#scanError {
+  color: #a63d25;
+  margin-top: 12px;
+}
+#scanImage {
+  position: absolute;
+  max-width: calc(100% - 38px);
+  max-height: calc(100% - 36px);
+  object-fit: contain;
+  cursor: zoom-in;
+  box-shadow: 0 2px 12px #16211c20;
+}
+#scanZoom {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  background: white;
+  border: var(--line);
+}
+#scanPages .preview {
+  height: clamp(325px, 50vh, 640px);
+}
+.downloads {
+  display: flex;
+  gap: 12px;
+  padding: 16px 22px;
+  border-top: var(--line);
+}
+.downloads a {
+  border-radius: 11px;
+  flex: 1;
+  min-height: 46px;
+  color: var(--leaf);
+  padding: 0 4px;
+}
+.downloads a.primary {
+  color: #fff;
+}
+#deletePage,
+#clearScans {
+  color: #a74735;
+  font-size: 14px;
+}
+#erase p {
+  margin: 15px 0 24px;
+}
+@media (max-width: 760px) {
+  .bar {
+    height: 125px;
+    padding-bottom: 55px;
+  }
+  .bar nav {
+    width: 100%;
+    bottom: 10px;
+  }
+  .bar nav button {
+    flex: 1;
+    font-size: 15px;
+  }
+  #scanEmpty {
+    min-height: 225px;
+    padding: 10px 14px max(24%, 76px);
+  }
+  .machine {
+    width: 60px;
+    margin-bottom: 7px;
+  }
+  #placement {
+    font-size: 13px;
+    margin: 6px auto;
+  }
+  #scanEmpty small {
+    display: none;
+  }
+  .scanInfo {
+    margin-top: 8px;
+    padding: 9px;
+  }
+  .scanInfo p {
+    font-size: 13px;
+  }
+  #scanOptions .row {
+    padding: 6px 0;
+  }
+  #scanPages .preview {
+    height: clamp(235px, 38vh, 440px);
+  }
+  .downloads {
+    gap: 7px;
+    padding: 11px;
+  }
+  .downloads a {
+    font-size: 14px;
+    gap: 5px;
+  }
+  #scanMeta {
+    font-size: 11px;
+  }
+  #deletePage {
+    font-size: 12px;
+  }
+  body:has(#printPanel[hidden]) {
+    padding-bottom: 0;
+  }
+}
+@media (min-width: 761px) and (max-height: 800px) {
+  #scanEmpty {
+    min-height: 463px;
+  }
+}

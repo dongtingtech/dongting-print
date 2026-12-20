@@ -1,0 +1,108 @@
+<main class="wrap" id="scanPanel" hidden>
+  <section class="workspace">
+    <div id="scanEmpty" class="card">
+      <div>
+        <svg
+          class="machine"
+          viewBox="0 0 110 82"
+          fill="none"
+          stroke="#205248"
+          stroke-width="2.3"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M14 48 85 11l4 7-69 34" fill="#e2ebe3" />
+          <path d="M14 48H89l9 13H9Z" fill="#ebf0e9" />
+          <rect x="9" y="61" width="89" height="11" rx="3" fill="#fffefa" />
+          <path d="M29 52h45l4 6H25z" fill="white" />
+          <path d="M85 66h6M54 51v8" stroke="#bf4d34" stroke-width="3" />
+          <path d="M79 28v9m-5-4 5 5 5-5" stroke="#bf4d34" />
+        </svg>
+        <h1 id="scanTitle">放置原稿</h1>
+        <p id="placement">将原稿正面朝下，对齐玻璃面板的标记后盖好上盖。</p>
+        <small>HP LaserJet Pro M148dw</small>
+      </div>
+    </div>
+    <div id="scanPages" class="card" hidden>
+      <div class="filename">
+        <i data-i="file"></i>
+        <div><b>扫描预览</b><small id="scanMeta"></small></div>
+        <button id="deletePage"><i data-i="trash"></i>删除本页</button>
+      </div>
+      <div class="preview">
+        <img id="scanImage" alt="当前扫描页，点按放大" /><button
+          id="scanZoom"
+          aria-label="放大预览"
+        >
+          <i data-i="zoom"></i>
+        </button>
+      </div>
+      <div class="pager">
+        <button id="scanPrev" aria-label="上一页"><i data-i="left"></i></button>
+        <span id="pageNumber"></span>
+        <button id="scanNext" aria-label="下一页"><i data-i="right"></i></button>
+      </div>
+      <div class="downloads">
+        <a id="downloadPdf" class="primary" download
+          ><i data-i="download"></i><span>下载 PDF</span></a
+        >
+        <a id="downloadImage" class="outline" download><i data-i="photo"></i>本页 JPG</a>
+      </div>
+    </div>
+  </section>
+  <section class="card settings" id="scanSettings">
+    <div class="head">
+      <h2>扫描设置</h2>
+      <button id="clearScans" disabled>清空扫描</button>
+    </div>
+    <fieldset id="scanOptions">
+      <div class="row">
+        <label for="source">原稿来源</label
+        ><select id="source">
+          <option value="Platen">玻璃平板</option>
+          <option value="Feeder">自动进纸器</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="scanMode">色彩</label
+        ><select id="scanMode">
+          <option value="RGB24">彩色</option>
+          <option value="Grayscale8">灰度</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="scanSize">原稿尺寸</label
+        ><select id="scanSize"></select>
+      </div>
+      <div class="row">
+        <label for="dpi">分辨率</label
+        ><select id="dpi"></select>
+      </div>
+      <div class="row" hidden id="pinRow">
+        <label for="pin">扫描口令</label
+        ><input type="password" autocomplete="off" id="pin" maxlength="80" />
+      </div>
+    </fieldset>
+    <div class="scanInfo">
+      <i data-i="scanner"></i>
+      <p id="scanHelp"></p>
+    </div>
+    <p role="alert" id="scanError" hidden></p>
+    <div aria-live="polite" id="scanStatus"></div>
+    <button id="scanStart" class="primary" disabled>
+      <i data-i="scanner"></i><span>开始扫描</span>
+    </button>
+    <button id="scanStop" hidden>本页完成后停止</button>
+  </section>
+</main>
+<footer id="scanNotice" class="wrap" hidden>
+  <i data-i="shield"></i>扫描件只在当前页面暂存，刷新或关闭前请先下载。
+</footer>
+<dialog id="erase">
+  <h2>清空扫描件？</h2>
+  <p>尚未下载的页面将无法恢复。</p>
+  <div class="actions">
+    <button class="x outline">返回</button><button class="primary" id="eraseYes">确认清空</button>
+  </div>
+</dialog>

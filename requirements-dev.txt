@@ -1,0 +1,8 @@
+# Development and CI only. Production uses Debian packages in Dockerfile.
+Flask>=2.2,<4
+Waitress>=2.1,<4
+PyUSB>=1.2,<2
+qrcode>=7.4,<9
+Pillow>=10,<14
+PyMuPDF>=1.24,<2
+ruff>=0.11,<1

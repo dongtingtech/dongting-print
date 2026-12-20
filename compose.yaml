@@ -1,0 +1,58 @@
+name: dongting
+x-build: &build
+  context: .
+  args:
+    BASE: ${DT_BASE:-debian:bookworm-slim}
+    MIRROR: ${DT_MIRROR:-http://deb.debian.org/debian}
+x-common: &defaults
+  restart: always
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 300
+  logging:
+    options:
+      max-size: "5m"
+      max-file: "2"
+services:
+  renderer:
+    <<: *defaults
+    image: dongting-render:2
+    build:
+      <<: *build
+      target: renderer
+    network_mode: none
+    mem_limit: 8g
+    tmpfs:
+      - /tmp:size=4096m,mode=1777
+    volumes:
+      - ipc:/ipc
+  gateway:
+    <<: *defaults
+    image: dongting-web:2
+    build:
+      <<: *build
+      target: gateway
+    environment:
+      DT_HOST: ${DT_HOST:?Set DT_HOST in .env}
+      DT_LAN: ${DT_LAN:?Set DT_LAN in .env}
+      DT_PORT: ${DT_PORT:-8888}
+      DT_SCAN_PIN: ${DT_SCAN_PIN:-}
+    depends_on: [renderer]
+    network_mode: host
+    group_add: ["${DT_LP_GID:-7}"]
+    mem_limit: 2g
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    volumes:
+      - ipc:/ipc:ro
+      - ./local/branding:/branding:ro
+      - /dev/bus/usb:/dev/bus/usb
+    device_cgroup_rules:
+      - 'c 189:* rw'
+volumes:
+  ipc:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1m,uid=10001,gid=10001,mode=0700

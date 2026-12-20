@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>东亭诗社 · 文印室</title>
+    <meta name="theme-color" content="#f6f5ef" />
+    <link rel="icon" href="/logo" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/scan.css">
+    <script defer src="/static/main.js"></script>
+    <script type="module" src="/static/scan.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="brand">
+          <img src="/logo" alt="" /><strong>东亭诗社</strong><span>文印室</span>
+        </div>
+        <nav aria-label="文印功能">
+          <button id="printTab" aria-pressed="true" aria-controls="printPanel"><i data-i="printer"></i>打印</button>
+          <button id="scanTab" aria-pressed="false" aria-controls="scanPanel"><i data-i="scanner"></i>扫描</button>
+        </nav>
+        <button class="outline" id="share"><i data-i="qr"></i>扫码访问</button>
+      </div>
+    </header>
+    <main class="wrap" id="printPanel">
+      <section class="workspace">
+        <input
+          type="file"
+          hidden
+          id="file"
+          accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,.bmp,.tif,.tiff,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.odt,.ods,.odp,.rtf,.txt"
+        />
+        <div id="drop" class="card">
+          <div class="dashed"></div>
+          <div id="empty">
+            <div class="art">
+              <svg viewBox="0 0 96 82" fill="none" aria-hidden="true">
+                <g stroke-linejoin="round" stroke-linecap="round" stroke-width="2">
+                  <path d="m22 15 41-10 13 54-41 10Z" fill="#e1e9e3" stroke="#8b9e97" />
+                  <path d="M29 12h29l14 14v44H29Z" fill="#fffefa" stroke="#234e45" />
+                  <path d="M58 13v14h13M38 36h22M38 44h14" stroke="#234e45" />
+                  <circle cx="69" cy="60" r="15" fill="#c34e33" stroke="#c34e33" />
+                  <path d="M69 67V53m-6 6 6-6 6 6" stroke="white" />
+                </g>
+              </svg>
+            </div>
+            <h1>
+              <span class="desktop">拖放文件到这里</span
+              ><span class="mobile">选择要打印的文件</span>
+            </h1>
+            <p>PDF、Word、Excel、PPT、图片等 · 最大 50 MB</p>
+            <button class="primary" id="choose"><i data-i="plus"></i>选择文件</button>
+          </div>
+          <div id="uploading" hidden>
+            <div class="spinner"></div>
+            <h2>正在准备预览</h2>
+            <p id="loadmsg"></p>
+          </div>
+        </div>
+        <div id="loaded" class="card" hidden>
+          <div class="filename">
+            <i data-i="file"></i>
+            <div><b id="name"></b><small id="meta"></small></div>
+            <button id="replace">更换</button
+            ><button id="remove" title="移除文件" aria-label="移除文件">
+              <i data-i="close"></i>
+            </button>
+          </div>
+          <div class="preview">
+            <img id="image" alt="打印效果预览" hidden />
+            <div class="spinner" id="waiting"></div>
+            <span id="previewNote"></span>
+            <button id="zoom" title="放大预览" aria-label="放大预览"><i data-i="zoom"></i></button>
+          </div>
+          <div class="pager">
+            <button aria-label="上一面" id="prev"><i data-i="left"></i></button
+            ><span id="indicator"></span
+            ><button aria-label="下一面" id="next"><i data-i="right"></i></button>
+          </div>
+        </div>
+        <div id="receipt" class="card" hidden>
+          <div class="stamp"><i data-i="check"></i></div>
+          <h2 id="result"></h2>
+          <p id="resulttext"></p>
+          <div class="actions">
+            <button class="outline" id="cancel">取消任务</button
+            ><button class="primary" id="again">继续打印</button>
+          </div>
+        </div>
+        <div class="device card">
+          <div class="deviceTop">
+            <div class="deviceIcon"><i data-i="printer"></i></div>
+            <div class="model">
+              <b>HP LaserJet Pro M148dw</b><small>USB 连接 · 黑白激光<span id="tray"></span></small>
+            </div>
+            <span id="state" role="status">连接中</span>
+          </div>
+          <div class="levels">
+            <span>碳粉 <b id="toner">—</b></span
+            ><meter min="0" max="100" value="0" id="level" aria-label="碳粉余量"></meter
+            ><span>硒鼓 <b id="drum">—</b></span
+            ><span>队列 <b id="queue">—</b></span>
+          </div>
+        </div>
+      </section>
+      <section class="card settings">
+        <div class="head">
+          <h2>打印设置</h2>
+          <button id="reset"><i data-i="reset"></i>重置</button>
+        </div>
+        <div class="row">
+          <label for="copies">份数</label>
+          <div class="step">
+            <button id="minus" aria-label="减少份数"><i data-i="minus"></i></button
+            ><input
+              type="number"
+              min="1"
+              max="99"
+              inputmode="numeric"
+              id="copies"
+              value="1"
+            /><button id="plus" aria-label="增加份数"><i data-i="plus"></i></button>
+          </div>
+        </div>
+        <div class="row">
+          <label for="range">页码范围</label
+          ><select id="range">
+            <option value="all">全部页面</option>
+            <option value="odd">仅奇数页</option>
+            <option value="even">仅偶数页</option>
+            <option value="custom">自定义页码</option>
+          </select>
+        </div>
+        <input id="pages" hidden placeholder="例如 1-3, 5, 8-10" aria-label="自定义页码" />
+        <div class="field">
+          <label>打印方式</label>
+          <div class="segments" id="sides" role="group" aria-label="打印方式">
+            <button data-v="one-sided" aria-pressed="true"><i data-i="single"></i>单面</button>
+            <button data-v="two-sided-long-edge"><i data-i="long"></i>长边双面</button>
+            <button data-v="two-sided-short-edge"><i data-i="short"></i>短边双面</button>
+          </div>
+        </div>
+        <div class="row">
+          <label for="paper">纸张大小</label
+          ><select id="paper">
+            <option>A4</option>
+            <option>A5</option>
+            <option>A6</option>
+            <option>B5</option>
+            <option>Letter</option>
+            <option>Legal</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="nup">每面页数</label
+          ><select id="nup">
+            <option value="1">1 页</option>
+            <option value="2">2 页合一</option>
+            <option value="4">4 页合一</option>
+          </select>
+        </div>
+        <details id="more">
+          <summary><i data-i="tune"></i>更多设置<i data-i="down"></i></summary>
+          <div class="row">
+            <label for="orient">纸张方向</label
+            ><select id="orient">
+              <option value="auto">自动</option>
+              <option value="portrait">纵向</option>
+              <option value="landscape">横向</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="scale">页面缩放</label
+            ><select id="scale">
+              <option value="fit">适合可打印区域</option>
+              <option value="actual">原尺寸 · 100%</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="quality">打印质量</label
+            ><select id="quality">
+              <option value="draft">草稿 · 600 dpi</option>
+              <option value="normal" selected>标准 · 600 dpi</option>
+              <option value="fine">精细 · 1200 dpi</option>
+            </select>
+          </div>
+        </details>
+        <p id="hint" role="alert" hidden></p>
+        <div class="submitbar">
+          <div id="summary">请先选择文件</div>
+          <button id="print" class="primary" disabled>
+            <i data-i="printer"></i><span>开始打印</span>
+          </button>
+        </div>
+      </section>
+    </main>
+    {% include "scan.html" %}
+    <footer class="wrap" id="printNotice">
+      <i data-i="shield"></i>文件仅在内网处理，提交后清除，未提交保留约 30 分钟。
+    </footer>
+    <dialog id="qr">
+      <button class="x" aria-label="关闭"><i data-i="close"></i></button>
+      <h2>扫码访问文印室</h2>
+      <p>请先连接诗社内网</p>
+      <img src="/qr.png" alt="内网打印网址二维码" /><code>{{ url }}</code
+      >{% if guide %}<a href="/guide.pdf" download="东亭诗社-扫码打印.pdf"
+        ><i data-i="download"></i>下载 A4 扫码指引</a>{% endif %}
+    </dialog>
+    <dialog id="viewer">
+      <button class="x" aria-label="关闭"><i data-i="close"></i></button><img alt="放大预览" />
+    </dialog>
+    <dialog id="confirm">
+      <h2>确认打印</h2>
+      <p id="checktext"></p>
+      <div class="actions">
+        <button class="outline x">返回修改</button><button id="go" class="primary">确认打印</button>
+      </div>
+    </dialog>
+    <div id="toast" role="alert" hidden></div>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+name: Test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -r requirements-dev.txt
+      - run: ruff check src tests && ruff format --check src tests
+      - run: PYTHONPATH=src python -m unittest discover -s tests -v
+      - run: |
+          node --check src/dongting/static/main.js
+          node --input-type=module --check < src/dongting/static/scan.js
+          node --test tests/pdf.test.mjs
+      - run: docker compose --env-file .env.example config -q
