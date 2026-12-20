@@ -1,6 +1,7 @@
 # 东亭文印室 · Dongting Print
 
 [![Test](https://github.com/dongtingtech/dongting-print/actions/workflows/ci.yml/badge.svg)](https://github.com/dongtingtech/dongting-print/actions/workflows/ci.yml)
+[![MIT License](https://img.shields.io/badge/License-MIT-19594b.svg)](LICENSE)
 
 把 USB 连接的 HP LaserJet Pro M148dw 接到 Linux NAS，手机和电脑即可在可信内网中打印、扫描。网页使用中文界面，无需客户端驱动。二维码、预览和文件转换均在本地完成。
 
@@ -10,6 +11,26 @@
 | 扫描 | 支持玻璃平板和单面自动进纸器。彩色或灰度，逐页预览、放大和删除。 |
 | 下载 | 当前页保存为原始 JPG，所有保留页合并成 PDF，浏览器直接封装 JPEG，保留原分辨率。 |
 | 设备 | 查看碳粉、硒鼓、当前纸型和队列，跟踪或取消当前打印任务。 |
+
+## 界面预览
+
+### 电脑端
+
+点击截图可查看大图。打印时先拖入文件，再选择页码和单双面。扫描时先选平板或进纸器，再设置色彩、尺寸和分辨率。
+
+| 打印设置 | 扫描设置 |
+| :---: | :---: |
+| [![电脑端打印页，显示文件上传区、双面选项和耗材状态](docs/screenshots/print.png)](docs/screenshots/print.png) | [![电脑端扫描页，显示原稿放置提示和扫描参数](docs/screenshots/scan.png)](docs/screenshots/scan.png) |
+
+### 手机端
+
+下图使用《登鹳雀楼》示例页演示。打印前可核对灰度效果和预计用纸量。扫描后可下载当前页 JPG，或继续扫描并合并为 PDF。
+
+<p align="center">
+  <img src="docs/screenshots/print-mobile.png" alt="手机端打印预览和预计用纸量" width="36%">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/scan-mobile.png" alt="手机端扫描预览及 PDF 和 JPG 下载按钮" width="36%">
+</p>
 
 ## 快速部署
 
@@ -47,4 +68,8 @@ docker compose ps
 - [运行、升级和恢复](docs/operations.md)
 - [贡献与本地测试](CONTRIBUTING.md)
 
-公开源码不含实际部署的地址、标识图片、二维码指引或扫描数据。字体子集的许可见 [字体说明](src/dongting/static/font-license.txt)。项目尚未指定独立的软件许可。
+公开仓库不含实际部署地址、私有品牌图片、二维码指引或真实扫描件。
+
+## 许可证
+
+项目代码和文档采用 [MIT 许可证](LICENSE)。随附的 Noto Serif CJK 字体子集遵循 [SIL Open Font License 1.1](src/dongting/static/font-license.txt)。
