@@ -34,11 +34,11 @@
           </label>
           <label class="picker outline">
             <i data-i="photo"></i>相册/拍照
-            <input type="file" data-picker="photo" accept="image/*" aria-label="相册/拍照" />
+            <input type="file" data-picker="photo" accept="image/*" multiple aria-label="相册/拍照" />
           </label>
         </div>
         {% endmacro %}
-        <div id="drop" class="card" data-formats='{{ formats | tojson }}'>
+        <div id="drop" class="card" data-max-images="{{ max_images }}" data-max-mb="{{ max_mb }}" data-formats='{{ formats | tojson }}'>
           <div class="dashed"></div>
           <div id="empty">
             <div class="art">
@@ -56,7 +56,7 @@
               <span class="desktop">拖放文件到这里</span
               ><span class="mobile">选择要打印的文件</span>
             </h1>
-            <p>PDF、Word、Excel、PPT、图片等 · 最大 50 MB</p>
+            <p>PDF、Office 或最多 {{ max_images }} 张图片 · 合计 ≤ {{ max_mb }} MB</p>
             {{ pickers() }}
           </div>
           <div id="uploading" hidden>
@@ -74,6 +74,10 @@
           <div class="filename">
             <i data-i="file"></i>
             <div><b id="name"></b><small id="meta"></small></div>
+            <label id="addPhotos" class="picker" hidden>
+              添加图片
+              <input type="file" data-picker="append" accept="image/*" multiple aria-label="添加图片" />
+            </label>
             <button id="replace">更换</button
             ><button id="remove" title="移除文件" aria-label="移除文件">
               <i data-i="close"></i>

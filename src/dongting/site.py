@@ -7,7 +7,7 @@ import qrcode
 from flask import Blueprint, Response, render_template, send_file, send_from_directory
 
 from .config import BRANDING, HOST, PORT
-from .formats import DOCUMENTS, SUPPORTED
+from .formats import DOCUMENTS, MAX_IMAGES, MAX_UPLOAD_MIB, SUPPORTED
 
 site = Blueprint("site", __name__, template_folder="templates")
 URL = f"http://{HOST}:{PORT}/"
@@ -21,6 +21,8 @@ def root():
         guide=(BRANDING / "guide.pdf").is_file(),
         document_types=",".join(DOCUMENTS.values()),
         formats=SUPPORTED,
+        max_images=MAX_IMAGES,
+        max_mb=MAX_UPLOAD_MIB,
     )
 
 

@@ -14,12 +14,22 @@ except ImportError:  # Debian Bookworm uses the earlier package name.
     import fitz
 from flask import Flask, Response, request
 from PIL import Image, ImageOps
+from werkzeug.exceptions import RequestEntityTooLarge
 
+from .formats import (
+    DOCUMENTS,
+    IMAGES,
+    MAX_IMAGES,
+    MAX_PRINT_BYTES,
+    MAX_REQUEST_BYTES,
+    MAX_UPLOAD_BYTES,
+    MAX_UPLOAD_MIB,
+)
 from .media import PAPERS
 
 app = Flask(__name__, static_folder=None)
 Image.MAX_IMAGE_PIXELS = 50000000
-limit = 75_000_000
+app.config.update(MAX_CONTENT_LENGTH=MAX_REQUEST_BYTES, MAX_FORM_PARTS=MAX_IMAGES + 1)
 
 
 class Invalid(Exception):
@@ -41,21 +51,9 @@ def run(args, work):
 def convert(data, ext, work):
     if ext == "pdf":
         return data
-    src = work / ("source." + ext)
-    src.write_bytes(data)
-    if ext in (
-        "doc",
-        "docx",
-        "ppt",
-        "pptx",
-        "xls",
-        "xlsx",
-        "odt",
-        "ods",
-        "odp",
-        "rtf",
-        "txt",
-    ):
+    if ext in DOCUMENTS:
+        src = work / ("source." + ext)
+        src.write_bytes(data)
         if ext == "txt":
             try:
                 content = data.decode("utf-8-sig")
@@ -77,12 +75,57 @@ def convert(data, ext, work):
             work,
         )
         target = work / "source.pdf"
-        if target.stat().st_size > limit:
-            raise Invalid("转换后的文件超过 75 MB，请拆分后上传")
+        if target.stat().st_size > MAX_UPLOAD_BYTES:
+            raise Invalid(f"转换后的文件超过 {MAX_UPLOAD_MIB} MB，请拆分后上传")
         return target.read_bytes()
-    if ext in ("heic", "heif"):
-        run(["heif-convert", str(src), "image.jpg"], work)
-        src = next(work.glob("image*.jpg"))
+    return photos([(ext, io.BytesIO(data))], work)
+
+
+def batch_images():
+    files = request.files.getlist("images")
+    if not 1 <= len(files) <= MAX_IMAGES:
+        raise Invalid(f"每次请选择 1 至 {MAX_IMAGES} 张图片")
+    if request.form or set(request.files) != {"images"}:
+        raise Invalid("请仅上传图片")
+    images = []
+    total = 0
+    for file in files:
+        ext = Path(file.filename or "").suffix[1:].lower()
+        if ext not in IMAGES:
+            raise Invalid("多选时只能上传支持的图片格式")
+        size = file.stream.seek(0, io.SEEK_END)
+        file.stream.seek(0)
+        if not size:
+            raise Invalid("图片不能为空")
+        total += size
+        if total > MAX_UPLOAD_BYTES:
+            raise Invalid(f"图片合计不能超过 {MAX_UPLOAD_MIB} MB")
+        images.append((ext, file.stream))
+    return images
+
+
+def photos(images, work):
+    with fitz.open() as pdf:
+        for number, (ext, stream) in enumerate(images, 1):
+            try:
+                if ext in ("heic", "heif"):
+                    folder = work / str(number)
+                    folder.mkdir()
+                    src = folder / ("source." + ext)
+                    src.write_bytes(stream.read())
+                    run(["heif-convert", str(src), "image.jpg"], folder)
+                    stream = next(folder.glob("image*.jpg"))
+                add_photo(pdf, stream, (MAX_PRINT_BYTES - 1_000_000) // len(images))
+            except Invalid:
+                raise
+            except Exception as ex:
+                raise Invalid(
+                    f"第 {number} 张图片无法读取，请检查格式或转换为 JPG"
+                ) from ex
+        return pdf.tobytes()
+
+
+def add_photo(pdf, src, budget):
     with Image.open(src) as im:
         if im.width * im.height > 50000000:
             raise Invalid("图片过大，请缩小至 5000 万像素以内")
@@ -92,23 +135,32 @@ def convert(data, ext, work):
             im = Image.new("RGB", layer.size, "white")
             im.paste(layer, mask=layer.getchannel("A"))
         im = im.convert("L")
-        buf = io.BytesIO()
-        im.save(buf, "JPEG", quality=96)
-        with fitz.open() as pdf:
-            factor = min(72 / 300, 5000 / max(im.size))
-            page = pdf.new_page(
-                width=max(1, im.width * factor), height=max(1, im.height * factor)
+        factor = min(72 / 300, 5000 / max(im.size))
+        page = pdf.new_page(
+            width=max(1, im.width * factor), height=max(1, im.height * factor)
+        )
+        # Keep the physical page size even when a detailed photo needs downsampling.
+        while True:
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=96)
+            if buf.tell() <= budget:
+                break
+            scale = 0.95 * math.sqrt(budget / buf.tell())
+            im = im.resize(
+                (max(1, int(im.width * scale)), max(1, int(im.height * scale))),
+                Image.Resampling.LANCZOS,
             )
-            page.insert_image(page.rect, stream=buf.getvalue())
-            return pdf.tobytes()
+        page.insert_image(page.rect, stream=buf.getvalue())
 
 
 @app.post("/convert")
 def upload():
     try:
         with tempfile.TemporaryDirectory() as folder:
-            ext = request.headers["Ext"]
-            data = convert(request.get_data(), ext, Path(folder))
+            if request.mimetype == "multipart/form-data":
+                data = photos(batch_images(), Path(folder))
+            else:
+                data = convert(request.get_data(), request.headers["Ext"], Path(folder))
         with fitz.open(stream=data, filetype="pdf") as doc:
             if doc.needs_pass:
                 raise Invalid("请先解除 PDF 的打开密码")
@@ -119,6 +171,8 @@ def upload():
             return Response(
                 data, headers={"Pages": str(len(doc))}, mimetype="application/pdf"
             )
+    except RequestEntityTooLarge:
+        return f"每次最多 {MAX_IMAGES} 张图片，合计不超过 {MAX_UPLOAD_MIB} MB", 422
     except Invalid as ex:
         return str(ex), 422
     except Exception:
@@ -203,8 +257,8 @@ def make():
                 )
                 return Response(pix.tobytes("png"), mimetype="image/png")
             data = out.tobytes(garbage=3, deflate=True)
-            if len(data) > limit:
-                return "排版文件超过打印机的 75 MB 限制，请分批打印", 422
+            if len(data) > MAX_PRINT_BYTES:
+                return "排版文件超过打印机的 75 MB 限制，请缩小页码范围分批打印", 422
             return Response(data, mimetype="application/pdf")
     except Exception:
         return "排版失败，请尝试另存为 PDF 后重新上传", 422

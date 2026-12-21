@@ -564,6 +564,13 @@ footer.wrap {
   padding: 13px 16px;
   border-bottom: var(--line);
 }
+#addPhotos {
+  color: var(--leaf);
+  font-weight: 500;
+  min-width: 0;
+  padding: 0 4px;
+  min-height: 40px;
+}
 .filename > div {
   min-width: 0;
   flex: 1;

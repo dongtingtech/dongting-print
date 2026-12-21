@@ -12,14 +12,20 @@ from waitress import serve
 
 from . import media, printer
 from .config import HOST, LAN, PORT
-from .formats import SUPPORTED
+from .formats import (
+    MAX_PRINT_BYTES,
+    MAX_REQUEST_BYTES,
+    MAX_UPLOAD_BYTES,
+    MAX_UPLOAD_MIB,
+    SUPPORTED,
+)
 from .scan_api import scans
 from .site import site
 
 app = Flask(__name__, static_folder="static")
 app.register_blueprint(scans)
 app.register_blueprint(site)
-app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
 docs = {}
 mutex = threading.Lock()
 slots = threading.BoundedSemaphore(4)
@@ -76,12 +82,13 @@ def render(route, body, **headers):
     try:
         conn.request("POST", route, body, headers)
         res = conn.getresponse()
-        output = res.read(75000001)
+        limit = MAX_UPLOAD_BYTES if route == "/convert" else MAX_PRINT_BYTES
+        output = res.read(limit + 1)
         if res.status == 422:
             fail(output.decode(), 422)
         if res.status != 200:
             fail("排版服务暂不可用，请稍后再试", 503)
-        if len(output) > 75000000:
+        if len(output) > limit:
             fail("文件过大，请拆分打印")
         return output, int(res.getheader("Pages") or 0)
     except (OSError, http.client.HTTPException):
@@ -161,18 +168,24 @@ def status():
 @app.post("/api/upload")
 def upload():
     ext = request.headers.get("Ext", "").lower()
-    if ext not in SUPPORTED:
+    batch = request.mimetype == "multipart/form-data"
+    if not batch and ext not in SUPPORTED:
         fail("不支持此格式，请转换为 PDF 后上传")
     if not request.content_length:
         fail("请选择非空文件")
+    limit = MAX_REQUEST_BYTES if batch else MAX_UPLOAD_BYTES
+    if request.content_length > limit:
+        fail(f"单次上传不能超过 {MAX_UPLOAD_MIB} MB", 413)
     if not slots.acquire(False):
         fail("多人正在上传，请稍后重试", 429)
     try:
-        data, pages = render("/convert", request.get_data(), Ext=ext)
+        # Keep multipart parsing and image decoding inside the isolated renderer.
+        headers = {"Content-Type": request.content_type} if batch else {"Ext": ext}
+        data, pages = render("/convert", request.get_data(), **headers)
         key = secrets.token_urlsafe(24)
         with mutex:
             if (
-                sum(len(d["data"]) for d in docs.values()) + len(data) > 512 * 1024**2
+                sum(len(d["data"]) for d in docs.values()) + len(data) > 1024**3
                 or len(docs) >= 500
             ):
                 fail("暂存空间已满，请稍后重试", 503)
@@ -323,6 +336,6 @@ if __name__ == "__main__":
         host=HOST,
         port=PORT,
         threads=10,
-        max_request_body_size=51 * 1024**2,
+        max_request_body_size=MAX_REQUEST_BYTES + 1,
         channel_timeout=200,
     )

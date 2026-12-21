@@ -22,7 +22,7 @@ services:
       <<: *build
       target: renderer
     network_mode: none
-    mem_limit: 8g
+    mem_limit: 12g
     tmpfs:
       - /tmp:size=4096m,mode=1777
     volumes:
@@ -41,9 +41,9 @@ services:
     depends_on: [renderer]
     network_mode: host
     group_add: ["${DT_LP_GID:-7}"]
-    mem_limit: 2g
+    mem_limit: 6g
     tmpfs:
-      - /tmp:size=512m,mode=1777
+      - /tmp:size=2048m,mode=1777
     volumes:
       - ipc:/ipc:ro
       - ./local/branding:/branding:ro

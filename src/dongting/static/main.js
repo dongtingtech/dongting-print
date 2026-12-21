@@ -59,7 +59,8 @@ async function api(action, spec, file) {
         method: "POST",
         headers: {
           "X-Dongting": "1",
-          ...(file ? { Ext: spec.ext } : { "Content-Type": "application/json" }),
+          ...(spec.ext ? { Ext: spec.ext } : {}),
+          ...(!file ? { "Content-Type": "application/json" } : {}),
         },
         body: file || JSON.stringify(spec),
       }
@@ -72,9 +73,7 @@ async function api(action, spec, file) {
   }
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));
-    throw Error(
-      error.error || (res.status === 413 ? "文件超过 50 MB" : "服务暂不可用，请稍后重试"),
-    );
+    throw Error(error.error || (res.status === 413 ? sizeError : "服务暂不可用，请稍后重试"));
   }
   return action === "preview" ? res.blob() : res.json();
 }
@@ -142,14 +141,14 @@ function update() {
   sideButtons.slice(1).forEach((b) => (b.disabled = !duplex));
   $("print").disabled = true;
   $("summary").textContent = doc?.job ? "任务已提交" : uploading ? "正在处理文件" : "请先选择文件";
-  submitbar.classList.toggle("active", !!doc && !doc.job);
+  submitbar.classList.toggle("active", !!doc && !doc.job && !uploading);
   $("scale").disabled = $("nup").value !== "1";
   if ($("scale").disabled) $("scale").value = "fit";
   let note = duplex ? "" : "此纸型仅提供单面打印。";
   if ($("scale").value === "actual") note += " 原尺寸可能裁切边缘，图片按 300 dpi 换算。";
   if (device.media && device.media !== $("paper").value)
     note += " 请先换入 " + $("paper").value + " 纸张。";
-  if (doc && !doc.job) {
+  if (doc && !doc.job && !uploading) {
     try {
       const o = settings(),
         faces = Math.ceil(o.pages.length / o.nup);
@@ -229,7 +228,9 @@ function clear() {
   show("drop");
   reset();
 }
-const formats = JSON.parse($("drop").dataset.formats);
+const { formats: formatJSON, maxMb, maxImages } = $("drop").dataset;
+const formats = JSON.parse(formatJSON);
+const sizeError = `单次上传不能超过 ${maxMb} MB`;
 const documentPickers = document.querySelectorAll('[data-picker="document"]');
 const documentTypes = documentPickers[0].accept;
 const wechat = /MicroMessenger/i.test(navigator.userAgent);
@@ -254,28 +255,51 @@ function extension(file) {
   return Object.keys(formats).find((ext) => formats[ext] === file.type.toLowerCase());
 }
 
-async function load(file) {
-  if (!file || printing || uploading) return;
-  if (file.size > 50 * 1024 * 1024 || !file.size) return toast("文件不能为空，且不能超过 50 MB");
-  const ext = extension(file);
-  if (!ext) return toast("暂不支持此格式，请先导出为 PDF 或 JPG");
-  if (doc) clear();
+async function load(files, mode) {
+  if (!files.length || printing || uploading) return;
+  const append = mode === "append";
+  if (append) files = [...doc.photos, ...files];
+  if (files.length > +maxImages) return toast(`每次最多选择 ${maxImages} 张图片`);
+  if (files.some((file) => !file.size)) return toast("请选择非空文件");
+  const size = files.reduce((sum, file) => sum + file.size, 0);
+  if (size > maxMb * 1024 ** 2) return toast(sizeError);
+  const types = files.map(extension);
+  if (types.some((ext) => !ext)) return toast("暂不支持此格式，请先导出为 PDF 或 JPG");
+  const photos = types.every((ext) => formats[ext].startsWith("image/"));
+  const multiple = files.length > 1;
+  if (!photos && (multiple || mode === "photo" || append))
+    return toast("请选择一个文档或一组图片，不能混合上传");
+  const name = multiple ? files.length + " 张图片" : files[0].name;
+  let body = files[0];
+  if (multiple) {
+    body = new FormData();
+    files.forEach((file, i) => body.append("images", file, `${i + 1}.${types[i]}`));
+  }
   uploading = true;
   update();
+  show("loaded", false);
+  show("drop");
   show("empty", false);
   show("uploading");
-  $("loadmsg").textContent = file.name;
+  $("loadmsg").textContent = name;
   try {
-    doc = await api("upload", { ext }, file);
-    $("name").textContent = file.name;
-    $("meta").textContent = doc.count + " 页 · " + (file.size / 1024 / 1024).toFixed(2) + " MB";
-    show("loaded");
-    show("drop", false);
-    refresh();
+    const next = await api("upload", multiple ? {} : { ext: types[0] }, body);
+    if (doc) api("discard", { key: doc.key }).catch(() => {});
+    doc = next;
+    if (photos && files.length < +maxImages) doc.photos = files;
+    show("addPhotos", !!doc.photos);
+    $("name").textContent = name;
+    $("meta").textContent = doc.count + " 页 · " + (size / 1024 ** 2).toFixed(2) + " MB";
+    if (append) {
+      $("range").value = "all";
+      refresh();
+    } else reset();
   } catch (e) {
     toast(e.message);
   } finally {
     uploading = false;
+    show("loaded", !!doc);
+    show("drop", !doc);
     show("empty");
     show("uploading", false);
     update();
@@ -289,11 +313,11 @@ $("replace").onclick = () => {
 replaceDialog.onclose = () => $("drop").after($("wechatHelp"));
 for (const picker of document.querySelectorAll("[data-picker]")) {
   picker.onchange = () => {
-    const file = picker.files[0];
+    const files = Array.from(picker.files);
     picker.value = "";
-    if (!file) return;
+    if (!files.length) return;
     if (replaceDialog.open) replaceDialog.close();
-    load(file);
+    load(files, picker.dataset.picker);
   };
 }
 for (const event of ["dragover", "drop"]) window.addEventListener(event, (e) => e.preventDefault());
@@ -301,8 +325,7 @@ $("drop").ondragover = () => $("drop").classList.add("over");
 $("drop").ondragleave = () => $("drop").classList.remove("over");
 $("drop").ondrop = (e) => {
   $("drop").classList.remove("over");
-  if (e.dataTransfer.files.length > 1) return toast("请每次选择一个文件");
-  load(e.dataTransfer.files[0]);
+  load(Array.from(e.dataTransfer.files));
 };
 $("remove").onclick = clear;
 $("reset").onclick = reset;
@@ -409,6 +432,7 @@ $("go").onclick = async () => {
   try {
     const { job } = await api("print", o);
     doc.job = job;
+    delete doc.photos;
     if (previewURL) {
       URL.revokeObjectURL(previewURL);
       previewURL = null;
