@@ -62,6 +62,7 @@ class PrintTest(ServiceTest):
         _, attr, pdf = command.call_args_list[2].args
         self.assertIn(b"two-sided-long-edge", attr)
         self.assertTrue(pdf.startswith(b"%PDF"))
+        self.assertIs(command.call_args_list[2].kwargs.get("retry"), False)
 
     @patch("dongting.printer.command")
     def test_lost_ack(self, command):
@@ -74,6 +75,7 @@ class PrintTest(ServiceTest):
         self.assertEqual(self.send("print", **opts).status_code, 502)
         self.assertEqual(self.send("print", **opts).status_code, 409)
         self.assertEqual(command.call_count, 3)
+        self.assertIs(command.call_args_list[2].kwargs.get("retry"), False)
 
     def test_discard(self):
         opts = self.upload()

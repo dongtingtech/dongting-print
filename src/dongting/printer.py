@@ -9,9 +9,9 @@ from .transport import print_channel
 uri = "ipp://localhost/ipp/print"
 
 
-def request(body):
+def request(body, retry=True):
     status, _, data = print_channel.request(
-        "POST", "/ipp/print", body, "application/ipp"
+        "POST", "/ipp/print", body, "application/ipp", retry=retry
     )
     if status != 200:
         raise IOError(status)
@@ -31,7 +31,10 @@ def attr(tag, name, val):
     )
 
 
-def command(op, extra=b"", document=b""):
+def command(op, extra=b"", document=b"", retry=None):
+    # Print-Job (2) may already have reached the printer, so it is never replayed.
+    if retry is None:
+        retry = op != 2
     rid = random.randrange(1, 2**31)
     msg = (
         struct.pack("!HHIB", 0x0200, op, rid, 1)
@@ -41,7 +44,7 @@ def command(op, extra=b"", document=b""):
         + extra
         + b"\x03"
     )
-    raw = request(msg + document)
+    raw = request(msg + document, retry=retry)
     version, status, reply = struct.unpack_from("!HHI", raw)
     if reply != rid or status >= 256:
         raise IOError((status, reply, rid, raw[:200]))

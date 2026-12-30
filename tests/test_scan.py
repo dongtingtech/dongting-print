@@ -48,6 +48,9 @@ class ScanTest(ServiceTest):
         self.assertEqual(
             self.call.call_args_list[0].args[2].count(b"<pwg:InputSource>"), 1
         )
+        self.assertEqual(self.call.call_args_list[0].kwargs, {"retry": False})
+        self.assertEqual(self.call.call_args_list[1].kwargs, {"retry": True})
+        self.assertEqual(self.call.call_args_list[2].kwargs, {"retry": True})
 
     @patch("dongting.scanner.status", return_value=("Idle", "ScannerAdfEmpty"))
     def test_empty_feeder(self, status):
@@ -83,3 +86,4 @@ class ScanTest(ServiceTest):
             204,
         )
         self.assertEqual(self.call.call_args.args, ("DELETE", "/eSCL/ScanJobs/abc-123"))
+        self.assertEqual(self.call.call_args.kwargs, {"retry": True})

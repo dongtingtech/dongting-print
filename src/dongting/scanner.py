@@ -51,7 +51,7 @@ def ticket(src, dpi, mode, size):
 
 
 def status():
-    code, _, body = scan_channel.request("GET", "/eSCL/ScannerStatus")
+    code, _, body = scan_channel.request("GET", "/eSCL/ScannerStatus", retry=True)
     if code != 200:
         raise ScanError("无法获取扫描仪状态", 503)
     root = ElementTree.fromstring(body)
@@ -74,7 +74,7 @@ class Scanner:
         self.path = self.token = None
         if path and cancel:
             try:
-                scan_channel.request("DELETE", path)
+                scan_channel.request("DELETE", path, retry=True)
             except Exception:
                 pass
 
@@ -96,7 +96,9 @@ class Scanner:
             raise ScanError("扫描仪忙，请稍后再试")
         if src == "Feeder" and adf != "ScannerAdfLoaded":
             raise ScanError("请检查自动进纸器，将原稿正面朝上放入")
-        code, headers, _ = scan_channel.request("POST", "/eSCL/ScanJobs", body)
+        code, headers, _ = scan_channel.request(
+            "POST", "/eSCL/ScanJobs", body, retry=False
+        )
         if code != 201:
             raise ScanError("扫描仪未接受任务，请检查原稿和扫描参数", 502)
         path = urlsplit(headers.get("Location", "")).path.rstrip("/")
@@ -108,7 +110,9 @@ class Scanner:
     def _read(self):
         deadline = time.monotonic() + 115
         while time.monotonic() < deadline:
-            code, _, data = scan_channel.request("GET", self.path + "/NextDocument")
+            code, _, data = scan_channel.request(
+                "GET", self.path + "/NextDocument", retry=True
+            )
             if code == 200:
                 if not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
                     raise ScanError("扫描图像不完整，请重新扫描", 502)

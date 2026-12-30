@@ -149,7 +149,7 @@ def device(force=False):
                 ),
             )
         except Exception as ex:
-            app.logger.warning("USB status: %s", type(ex).__name__)
+            app.logger.warning("USB status: %s: %s", type(ex).__name__, ex)
             data = dict(ready=False, label="设备离线", levels=[], queue=0, media="")
         cache = time.monotonic(), data
         return data
@@ -313,17 +313,18 @@ def task(action):
                 fail("打印机不支持这组参数")
         except (IOError, TimeoutError):
             fail("设备未接受设置，请更换打印选项")
-        # Never replay a print if the USB acknowledgement is lost.
+        # Never replay a print if the USB acknowledgement is lost. Reconnecting
+        # refreshes the USB context for later requests; the user must retry.
         global cache
         d["data"] = b""
         try:
-            result = printer.command(2, attrs, pdf)
+            result = printer.command(2, attrs, pdf, retry=False)
             d["job"] = result["job-id"][0]
             cache = (0, {})
             d["expires"] = time.monotonic() + 1800
             return dict(job=d["job"])
         except Exception as ex:
-            app.logger.warning("USB print: %s", type(ex).__name__)
+            app.logger.warning("USB print: %s: %s", type(ex).__name__, ex)
             fail("未收到打印回执，请先查看设备，避免重复打印", 502)
     finally:
         d["busy"] = False
