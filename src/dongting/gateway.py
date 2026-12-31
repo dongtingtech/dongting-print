@@ -13,8 +13,11 @@ from waitress import serve
 from . import media, printer
 from .config import HOST, LAN, PORT
 from .formats import (
+    MAX_DOCS,
+    MAX_LAYOUT_BYTES,
     MAX_PRINT_BYTES,
     MAX_REQUEST_BYTES,
+    MAX_STAGED_BYTES,
     MAX_UPLOAD_BYTES,
     MAX_UPLOAD_MIB,
     SUPPORTED,
@@ -80,6 +83,10 @@ class Offline(http.client.HTTPConnection):
 def render(route, body, **headers):
     conn = Offline("localhost")
     try:
+        if isinstance(body, tuple):
+            chunks, length = body
+            headers["Content-Length"] = str(length)
+            body = chunks
         conn.request("POST", route, body, headers)
         res = conn.getresponse()
         limit = MAX_UPLOAD_BYTES if route == "/convert" else MAX_PRINT_BYTES
@@ -95,6 +102,39 @@ def render(route, body, **headers):
         fail("排版服务未响应，请稍后再试", 503)
     finally:
         conn.close()
+
+
+def layout_request(spec, sources):
+    """Stream one multipart layout request without copying the source PDFs."""
+    boundary = secrets.token_hex(16)
+    parts = [
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="settings"\r\n\r\n'
+        ).encode()
+        + spec.encode()
+        + b"\r\n"
+    ]
+    for index, data in enumerate(sources):
+        parts.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="doc"; filename="{index}.pdf"\r\n'
+                "Content-Type: application/pdf\r\n\r\n"
+            ).encode()
+        )
+        parts.append(data)
+        parts.append(b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    length = sum(map(len, parts))
+    headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+    return iter(parts), length, headers
+
+
+def render_layout(spec, sources):
+    body, length, headers = layout_request(spec, sources)
+    if length > MAX_LAYOUT_BYTES:
+        fail("文件过大，请拆分打印", 413)
+    return render("/layout", (body, length), **headers)
 
 
 def cleanup():
@@ -185,7 +225,8 @@ def upload():
         key = secrets.token_urlsafe(24)
         with mutex:
             if (
-                sum(len(d["data"]) for d in docs.values()) + len(data) > 1024**3
+                sum(len(d["data"]) for d in docs.values()) + len(data)
+                > MAX_STAGED_BYTES
                 or len(docs) >= 500
             ):
                 fail("暂存空间已满，请稍后重试", 503)
@@ -201,15 +242,31 @@ def upload():
         slots.release()
 
 
-def options(o, d, preview):
-    pages = o.get("pages")
-    if (
-        not isinstance(pages, list)
-        or not 1 <= len(pages) <= d["count"]
-        or any(type(p) is not int or not 0 <= p < d["count"] for p in pages)
-        or len(set(pages)) != len(pages)
-    ):
-        fail("请输入有效页码")
+def entries(o):
+    """Normalize the batch form ``items`` and the older single ``key`` form."""
+    raw = o.get("items")
+    if raw is None:
+        raw = [{"key": o.get("key"), "pages": o.get("pages")}]
+    if not isinstance(raw, list) or not raw:
+        fail("请选择要打印的文档")
+    if len(raw) > MAX_DOCS:
+        fail(f"一次最多打印 {MAX_DOCS} 个文档")
+    seen = set()
+    for item in raw:
+        if not isinstance(item, dict) or not isinstance(item.get("key"), str):
+            abort(400)
+        if item["key"] in seen:
+            fail("请选择不同的文档")
+        seen.add(item["key"])
+    return raw
+
+
+def options(o, plan, preview):
+    """Validate page selections and build the renderer job.
+
+    ``plan`` is a list of ``(request item, page count, pdf bytes)``. For a
+    preview only the documents taking part in the requested face are returned.
+    """
     paper = o.get("paper")
     n = o.get("nup")
     orient = o.get("orient")
@@ -220,8 +277,20 @@ def options(o, d, preview):
         or orient not in ("auto", "portrait", "landscape")
     ):
         fail("排版参数无效")
+    ordered = []
+    selected = []
+    for index, (item, count, _data) in enumerate(plan):
+        pages = item.get("pages")
+        if (
+            not isinstance(pages, list)
+            or not 1 <= len(pages) <= count
+            or any(type(p) is not int or not 0 <= p < count for p in pages)
+            or len(set(pages)) != len(pages)
+        ):
+            fail("请输入有效页码")
+        selected.append(dict(pages=pages))
+        ordered.extend((index, p) for p in pages)
     spec = dict(
-        pages=pages,
         paper=paper,
         nup=n,
         orient=orient,
@@ -229,10 +298,20 @@ def options(o, d, preview):
     )
     if preview:
         index = o.get("index")
-        if type(index) is not int or not 0 <= index < math.ceil(len(pages) / n):
+        if type(index) is not int or not 0 <= index < math.ceil(len(ordered) / n):
             fail("预览页码无效")
-        spec["index"] = index
-    return json.dumps(spec, separators=(",", ":"))
+        groups = {}
+        order = []
+        for doc, page in ordered[index * n : (index + 1) * n]:
+            if doc not in groups:
+                groups[doc] = []
+                order.append(doc)
+            groups[doc].append(page)
+        spec["docs"] = [dict(pages=groups[doc]) for doc in order]
+        spec["index"] = 0
+        return json.dumps(spec, separators=(",", ":")), [plan[doc][2] for doc in order]
+    spec["docs"] = selected
+    return json.dumps(spec, separators=(",", ":")), [data for _, _, data in plan]
 
 
 @app.post("/api/<action>")
@@ -240,45 +319,67 @@ def task(action):
     if request.content_length and request.content_length > 16384:
         abort(413)
     o = request.get_json()
-    if not isinstance(o, dict) or not isinstance(o.get("key"), str):
+    if not isinstance(o, dict):
         abort(400)
-    key = o["key"]
-    with mutex:
-        d = docs.get(key)
-        if not d:
-            fail("文件已清理，请重新选择", 410)
-        if action == "discard":
+    global cache
+    if action == "discard":
+        if not isinstance(o.get("key"), str):
+            abort(400)
+        with mutex:
+            d = docs.get(o["key"])
+            if not d:
+                fail("文件已清理，请重新选择", 410)
             if not d["busy"] and not d["job"]:
-                del docs[key]
-            return dict(ok=True)
-        if action == "preview":
-            if not d["data"]:
-                fail("该文件已提交")
-            data = d["data"]
-        elif action == "print":
-            if d["job"]:
-                return dict(job=d["job"])
-            if d["busy"] or not d["data"]:
-                fail("任务已发送，请先查看打印机", 409)
-            d["busy"] = True
-        elif action not in ("job", "cancel"):
-            abort(404)
-    if action == "preview":
-        image, _ = render("/layout", data, Settings=options(o, d, True))
-        return Response(image, mimetype="image/png")
+                del docs[o["key"]]
+        return dict(ok=True)
     if action in ("job", "cancel"):
-        if not d["job"]:
+        if not isinstance(o.get("key"), str):
+            abort(400)
+        with mutex:
+            d = docs.get(o["key"])
+            if not d:
+                fail("文件已清理，请重新选择", 410)
+            job = d["job"]
+        if not job:
             fail("未取得任务编号，请检查打印机")
         try:
-            result = printer.job_query(d["job"], action == "cancel")
+            result = printer.job_query(job, action == "cancel")
             return dict(
                 state=result.get("job-state", [0])[0],
                 done=result.get("job-impressions-completed", [0])[0],
             )
         except Exception:
             fail("无法读取任务，请检查打印机", 503)
+    if action not in ("preview", "print"):
+        abort(404)
+    raw = entries(o)
+    with mutex:
+        found = []
+        for item in raw:
+            d = docs.get(item["key"])
+            if not d:
+                fail("文件已清理，请重新选择", 410)
+            found.append((d, item))
+        if action == "preview":
+            if any(not d["data"] for d, _ in found):
+                fail("该文件已提交")
+        else:
+            job_ids = {d["job"] for d, _ in found if d["job"]}
+            if job_ids:
+                if len(job_ids) == 1 and all(d["job"] for d, _ in found):
+                    return dict(job=next(iter(job_ids)))
+                fail("任务已发送，请先查看打印机", 409)
+            if any(d["busy"] or not d["data"] for d, _ in found):
+                fail("任务已发送，请先查看打印机", 409)
+            for d, _ in found:
+                d["busy"] = True
+        plan = [(item, d["count"], d["data"]) for d, item in found]
+    if action == "preview":
+        spec, sources = options(o, plan, True)
+        image, _ = render_layout(spec, sources)
+        return Response(image, mimetype="image/png")
     try:
-        spec = options(o, d, False)
+        spec, sources = options(o, plan, False)
         copies = o.get("copies")
         sides = o.get("sides")
         paper = o["paper"]
@@ -295,7 +396,7 @@ def task(action):
             fail("该纸张请使用单面")
         if not device(True)["ready"]:
             fail("打印机暂时不可用，请检查设备", 409)
-        pdf, _ = render("/layout", d["data"], Settings=spec)
+        pdf, _ = render_layout(spec, sources)
         attrs = printer.job_options(
             paper,
             sides,
@@ -315,19 +416,22 @@ def task(action):
             fail("设备未接受设置，请更换打印选项")
         # Never replay a print if the USB acknowledgement is lost. Reconnecting
         # refreshes the USB context for later requests; the user must retry.
-        global cache
-        d["data"] = b""
+        for d, _ in found:
+            d["data"] = b""
         try:
             result = printer.command(2, attrs, pdf, retry=False)
-            d["job"] = result["job-id"][0]
+            job = result["job-id"][0]
+            for d, _ in found:
+                d["job"] = job
+                d["expires"] = time.monotonic() + 1800
             cache = (0, {})
-            d["expires"] = time.monotonic() + 1800
-            return dict(job=d["job"])
+            return dict(job=job)
         except Exception as ex:
             app.logger.warning("USB print: %s: %s", type(ex).__name__, ex)
             fail("未收到打印回执，请先查看设备，避免重复打印", 502)
     finally:
-        d["busy"] = False
+        for d, _ in found:
+            d["busy"] = False
 
 
 if __name__ == "__main__":

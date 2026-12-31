@@ -28,8 +28,13 @@ IMAGES = {
 SUPPORTED = DOCUMENTS | IMAGES
 
 MAX_IMAGES = 10
+MAX_DOCS = 5
+MAX_PAGES = 500
 MAX_UPLOAD_MIB = 200
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MIB * 1024**2
 # Allow multipart boundaries and headers in addition to the file bytes.
 MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 64 * 1024
 MAX_PRINT_BYTES = 75_000_000
+# The gateway keeps all pending documents in memory; layout receives the selected PDFs.
+MAX_STAGED_BYTES = 1024**3
+MAX_LAYOUT_BYTES = MAX_STAGED_BYTES + 64 * 1024**2

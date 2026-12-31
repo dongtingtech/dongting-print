@@ -12,39 +12,60 @@ class UploadControls(HTMLParser):
     def __init__(self):
         super().__init__()
         self.inputs = []
+        self.labels = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "input" and attrs.get("type") == "file":
             self.inputs.append(attrs)
+        if tag == "label":
+            self.labels.append(attrs)
 
 
 class UploadTest(ServiceTest):
-    def test_initial_and_replacement_pickers(self):
+    def test_initial_and_add_pickers(self):
         response = self.client.get(
             "/", base_url=self.base, environ_base={"REMOTE_ADDR": "192.0.2.30"}
         )
+        html = response.get_data(as_text=True)
         controls = UploadControls()
-        controls.feed(response.get_data(as_text=True))
-        self.assertEqual(len(controls.inputs), 5)
+        controls.feed(html)
+        self.assertIn('data-max-docs="5"', html)
+        self.assertEqual(len(controls.inputs), 6)
         docs = [el for el in controls.inputs if el["data-picker"] == "document"]
         self.assertEqual(len(docs), 2)
+        self.assertCountEqual(
+            [el["aria-label"] for el in docs], ["选择文档", "添加文档"]
+        )
         for doc in docs:
-            self.assertNotIn("multiple", doc)
-            self.assertEqual(doc["aria-label"], "选择文档")
+            self.assertIn("multiple", doc)
             self.assertSetEqual(set(doc["accept"].split(",")), set(DOCUMENTS.values()))
             self.assertNotIn("image/", doc["accept"])
             self.assertIn("application/pdf", doc["accept"])
-        photos = [el for el in controls.inputs if el not in docs]
-        self.assertCountEqual(
-            [p["aria-label"] for p in photos], ["相册/拍照"] * 2 + ["添加图片"]
-        )
+        chats = [el for el in controls.inputs if el["data-picker"] == "wechat"]
+        self.assertEqual(len(chats), 2)
+        for chat in chats:
+            self.assertEqual(chat["aria-label"], "从微信聊天记录导入")
+            self.assertIn("multiple", chat)
+            self.assertNotIn("accept", chat)
+        photos = [el for el in controls.inputs if el["data-picker"] == "photo"]
+        self.assertEqual(len(photos), 2)
         for photo in photos:
             self.assertEqual(photo["accept"], "image/*")
             self.assertIn("multiple", photo)
+            self.assertEqual(photo["aria-label"], "相册/拍照")
         for attrs in controls.inputs:
             self.assertNotIn("capture", attrs)
             self.assertNotIn("hidden", attrs)
+        imports = [
+            el
+            for el in controls.labels
+            if {"wechat-only", "wechat-import"} <= set(el.get("class", "").split())
+        ]
+        self.assertEqual(len(imports), 2)
+        for label in imports:
+            self.assertIn("hidden", label)
+        self.assertNotIn('data-picker="append"', html)
 
     def test_filter_fallback_does_not_relax_server_validation(self):
         self.assertNotIn("zip", SUPPORTED)

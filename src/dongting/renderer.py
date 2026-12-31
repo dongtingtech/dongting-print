@@ -6,6 +6,7 @@ import math
 import os
 import subprocess
 import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 
 try:
@@ -19,7 +20,10 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from .formats import (
     DOCUMENTS,
     IMAGES,
+    MAX_DOCS,
     MAX_IMAGES,
+    MAX_LAYOUT_BYTES,
+    MAX_PAGES,
     MAX_PRINT_BYTES,
     MAX_REQUEST_BYTES,
     MAX_UPLOAD_BYTES,
@@ -29,7 +33,7 @@ from .media import PAPERS
 
 app = Flask(__name__, static_folder=None)
 Image.MAX_IMAGE_PIXELS = 50000000
-app.config.update(MAX_CONTENT_LENGTH=MAX_REQUEST_BYTES, MAX_FORM_PARTS=MAX_IMAGES + 1)
+app.config.update(MAX_CONTENT_LENGTH=MAX_LAYOUT_BYTES, MAX_FORM_PARTS=MAX_IMAGES + 2)
 
 
 class Invalid(Exception):
@@ -155,6 +159,8 @@ def add_photo(pdf, src, budget):
 
 @app.post("/convert")
 def upload():
+    if request.content_length and request.content_length > MAX_REQUEST_BYTES:
+        return f"单次上传不能超过 {MAX_UPLOAD_MIB} MB", 413
     try:
         with tempfile.TemporaryDirectory() as folder:
             if request.mimetype == "multipart/form-data":
@@ -164,8 +170,8 @@ def upload():
         with fitz.open(stream=data, filetype="pdf") as doc:
             if doc.needs_pass:
                 raise Invalid("请先解除 PDF 的打开密码")
-            if not 1 <= len(doc) <= 500:
-                raise Invalid("每次支持 1 到 500 页")
+            if not 1 <= len(doc) <= MAX_PAGES:
+                raise Invalid(f"每次支持 1 到 {MAX_PAGES} 页")
             if not doc.permissions & fitz.PDF_PERM_PRINT:
                 raise Invalid("文件限制了打印权限")
             return Response(
@@ -179,18 +185,57 @@ def upload():
         return "无法读取文件，请检查格式、加密状态或先导出为 PDF", 422
 
 
-def layout(src, settings, index=None):
+def layout_inputs():
+    """Return settings and the source PDFs for one layout request.
+
+    The gateway sends multipart form data with a JSON ``settings`` field and one
+    ``doc`` file per selected document. The older single-PDF raw form stays
+    accepted so a running gateway can finish requests during an upgrade.
+    """
+    if request.mimetype == "multipart/form-data":
+        if set(request.form) != {"settings"} or set(request.files) != {"doc"}:
+            raise Invalid("排版请求无效")
+        try:
+            settings = json.loads(request.form["settings"])
+        except (TypeError, ValueError) as ex:
+            raise Invalid("排版参数无效") from ex
+        return settings, [file.read() for file in request.files.getlist("doc")]
+    try:
+        settings = json.loads(request.headers["Settings"])
+    except (KeyError, TypeError, ValueError) as ex:
+        raise Invalid("排版参数无效") from ex
+    if not isinstance(settings, dict):
+        raise Invalid("排版参数无效")
+    settings["docs"] = [dict(pages=settings.pop("pages", []))]
+    return settings, [request.get_data()]
+
+
+def layout(sources, settings, index=None):
+    if not isinstance(settings, dict) or len(sources) != len(settings.get("docs", [])):
+        raise Invalid("排版参数无效")
+    if not 1 <= len(sources) <= MAX_DOCS:
+        raise Invalid("排版参数无效")
     w, h = [v * 72 / 25.4 for v in PAPERS[settings["paper"]][1:]]
-    selected = settings["pages"]
     n = settings["nup"]
     cols, rows = {1: (1, 1), 2: (2, 1), 4: (2, 2)}[n]
     orient = settings["orient"]
+    selected = []
+    for doc_index, spec in enumerate(settings["docs"]):
+        if not isinstance(spec, dict) or not isinstance(spec.get("pages"), list):
+            raise Invalid("排版参数无效")
+        for pno in spec["pages"]:
+            if type(pno) is not int or not 0 <= pno < len(sources[doc_index]):
+                raise Invalid("页码无效")
+            selected.append((doc_index, pno))
+    if not selected:
+        raise Invalid("请选择有效页码")
+    faces = math.ceil(len(selected) / n)
+    if index is not None and (type(index) is not int or not 0 <= index < faces):
+        raise Invalid("预览页码无效")
+    first = sources[selected[0][0]][selected[0][1]]
     horizontal = orient == "landscape" or (
         orient == "auto"
-        and (
-            n == 2
-            or (n == 1 and src[selected[0]].rect.width > src[selected[0]].rect.height)
-        )
+        and (n == 2 or (n == 1 and first.rect.width > first.rect.height))
     )
     if horizontal:
         w, h = h, w
@@ -201,10 +246,11 @@ def layout(src, settings, index=None):
     gap = 9
     dx = (w - 2 * margin + gap) / cols
     dy = (h - 2 * margin + gap) / rows
-    for sheet in range(math.ceil(len(selected) / n)) if index is None else [index]:
+    for sheet in range(faces) if index is None else [index]:
         page = out.new_page(width=w, height=h)
-        for i, pno in enumerate(selected[sheet * n : sheet * n + n]):
-            original = src[pno]
+        for i, (doc_index, pno) in enumerate(selected[sheet * n : sheet * n + n]):
+            source = sources[doc_index]
+            original = source[pno]
             x = margin + dx * (i % cols)
             y = margin + dy * (i // cols)
             area = fitz.Rect(x, y, x + dx - gap, y + dy - gap)
@@ -227,7 +273,7 @@ def layout(src, settings, index=None):
                 )
                 page.insert_image(area, pixmap=pix, keep_proportion=True)
             else:
-                page.show_pdf_page(area, src, pno, keep_proportion=True)
+                page.show_pdf_page(area, source, pno, keep_proportion=True)
         if settings.get("actual"):
             # Mask the non-printable border in both preview and output.
             for edge in [
@@ -242,23 +288,38 @@ def layout(src, settings, index=None):
 
 @app.post("/layout")
 def make():
-    settings = json.loads(request.headers["Settings"])
-    index = settings.get("index")
     try:
-        with (
-            fitz.open(stream=request.get_data(), filetype="pdf") as src,
-            layout(src, settings, index) as out,
-        ):
-            if index is not None:
-                pg = out[0]
-                scale = 1400 / max(pg.rect.width, pg.rect.height)
-                pix = pg.get_pixmap(
-                    matrix=fitz.Matrix(scale, scale), colorspace=fitz.csGRAY
-                )
-                return Response(pix.tobytes("png"), mimetype="image/png")
-            data = out.tobytes(garbage=3, deflate=True)
-            if len(data) > MAX_PRINT_BYTES:
-                return "排版文件超过打印机的 75 MB 限制，请缩小页码范围分批打印", 422
-            return Response(data, mimetype="application/pdf")
+        settings, data_list = layout_inputs()
+        if not isinstance(settings, dict):
+            raise Invalid("排版参数无效")
+        index = settings.get("index")
+        with ExitStack() as stack:
+            sources = []
+            for data in data_list:
+                source = stack.enter_context(fitz.open(stream=data, filetype="pdf"))
+                if source.needs_pass or not len(source):
+                    raise Invalid("文件已加密或为空，请重新上传")
+                if not source.permissions & fitz.PDF_PERM_PRINT:
+                    raise Invalid("文件限制了打印权限")
+                sources.append(source)
+            with layout(sources, settings, index) as out:
+                if index is not None:
+                    pg = out[0]
+                    scale = 1400 / max(pg.rect.width, pg.rect.height)
+                    pix = pg.get_pixmap(
+                        matrix=fitz.Matrix(scale, scale), colorspace=fitz.csGRAY
+                    )
+                    return Response(pix.tobytes("png"), mimetype="image/png")
+                data = out.tobytes(garbage=3, deflate=True)
+                if len(data) > MAX_PRINT_BYTES:
+                    return (
+                        "排版文件超过打印机的 75 MB 限制，请缩小页码范围分批打印",
+                        422,
+                    )
+                return Response(data, mimetype="application/pdf")
+    except Invalid as ex:
+        return str(ex), 422
+    except RequestEntityTooLarge:
+        return "文件过大，请拆分打印", 413
     except Exception:
         return "排版失败，请尝试另存为 PDF 后重新上传", 422

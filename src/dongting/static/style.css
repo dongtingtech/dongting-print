@@ -255,8 +255,18 @@ dialog {
 }
 .pickers {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 12px;
+}
+.wechat-import {
+  flex: 1 1 100%;
+}
+.wechat-tip {
+  margin: 10px auto 0 !important;
+  max-width: 430px;
+  font-size: 13px;
+  line-height: 1.65;
 }
 .picker {
   display: inline-flex;
@@ -293,23 +303,16 @@ dialog {
   cursor: pointer;
   margin: 0;
 }
-#replaceDialog .pickers {
-  margin: 24px 0 12px;
-}
-#replaceDialog .x {
-  margin: auto;
-}
-#drop[hidden] + #wechatHelp {
-  display: none;
-}
-#replaceDialog #wechatHelp {
-  text-align: left;
-  margin: 4px 0;
-}
 #wechatHelp {
   border: 0;
   margin: -6px 6px;
   font-size: 14px;
+}
+#wechatHelp p + p {
+  margin-top: 8px;
+}
+#wechatHelp p {
+  line-height: 1.7;
 }
 #wechatHelp summary {
   min-height: 36px;
@@ -325,8 +328,155 @@ dialog {
   height: 18px;
   accent-color: var(--leaf);
 }
-#wechatHelp p {
-  line-height: 1.7;
+#uploading {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  min-height: 260px;
+  padding: 48px 20px;
+}
+#uploading h2 {
+  margin-bottom: 8px;
+}
+#uploading p {
+  margin: 0;
+}
+#loaded.over,
+#preview.over {
+  box-shadow: 0 0 0 3px var(--leaf);
+  background: #f4faf6;
+}
+.files-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: var(--line);
+}
+.files-head h2 {
+  font-size: 19px;
+}
+#fileCount {
+  font-family:
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+  margin-left: 4px;
+}
+#removeAll {
+  color: var(--muted);
+  font-size: 13px;
+  min-height: 36px;
+}
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px 14px 12px 16px;
+  border-bottom: var(--line);
+}
+.item:last-child {
+  border-bottom: 0;
+}
+.order {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: #edf3ed;
+  color: var(--leaf);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  place-items: center;
+}
+.item > i {
+  margin-top: 2px;
+  color: var(--leaf);
+}
+.item-main {
+  flex: 1;
+  min-width: 0;
+}
+.item-name {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+}
+.item-meta {
+  margin-top: 2px;
+}
+.item-pages {
+  margin-top: 8px;
+}
+.item-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.item-actions button {
+  min-height: 40px;
+  padding: 0 7px;
+  color: var(--muted);
+}
+.item-actions button i {
+  width: 17px;
+  height: 17px;
+}
+.item-actions .item-remove {
+  color: #9e4728;
+}
+.item-append {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 8px;
+  border: var(--line);
+  font-size: 13px;
+  color: var(--leaf);
+  margin-right: 2px;
+}
+.add-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: var(--line);
+  background: #fbfbf8;
+}
+.add-more .picker {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+  gap: 6px;
+}
+.add-limit {
+  text-align: center;
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 13px;
+  border-top: var(--line);
+  background: #fbfbf8;
+}
+.field-note {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: -2px 0 8px;
 }
 .mobile {
   display: none;
@@ -453,7 +603,7 @@ label {
 }
 select,
 .step,
-#pages {
+.item-pages {
   border: 1px solid #d8ded7;
   background: white;
   border-radius: 10px;
@@ -461,7 +611,7 @@ select,
   width: 54%;
 }
 select,
-#pages {
+.item-pages {
   padding: 0 10px;
 }
 .step {
@@ -486,9 +636,10 @@ select,
 input::-webkit-inner-spin-button {
   appearance: none;
 }
-#pages {
+.item-pages {
   width: 100%;
-  margin: 5px 0;
+  margin: 8px 0 2px;
+  height: 38px;
 }
 .field {
   padding: 9px 0 12px;
@@ -563,13 +714,6 @@ footer.wrap {
   gap: 10px;
   padding: 13px 16px;
   border-bottom: var(--line);
-}
-#addPhotos {
-  color: var(--leaf);
-  font-weight: 500;
-  min-width: 0;
-  padding: 0 4px;
-  min-height: 40px;
 }
 .filename > div {
   min-width: 0;
@@ -812,6 +956,28 @@ dialog p {
   .card {
     border-radius: 16px;
   }
+  .files-head {
+    padding: 10px 12px;
+  }
+  .files-head h2 {
+    font-size: 17px;
+  }
+  .item {
+    padding: 10px;
+    gap: 7px;
+  }
+  .item-main {
+    flex: 1 1 0;
+  }
+  .item-actions {
+    padding-left: 0;
+  }
+  .add-more {
+    padding: 10px;
+  }
+  .add-more .picker {
+    flex: 1 1 auto;
+  }
   .device {
     padding: 14px;
   }
@@ -842,7 +1008,7 @@ dialog p {
     padding: 14px 18px 18px;
   }
   select,
-  #pages {
+  .item-pages {
     font-size: 16px;
   }
   .preview {

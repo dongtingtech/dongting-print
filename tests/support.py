@@ -13,6 +13,34 @@ os.environ.update(
 from dongting import gateway, renderer  # noqa: E402
 
 
+def make_pdf(*shades):
+    """Build a synthetic PDF with one uniformly shaded portrait page per value."""
+    doc = renderer.fitz.open()
+    try:
+        for shade in shades:
+            page = doc.new_page(width=200, height=280)
+            page.draw_rect(page.rect, color=None, fill=(shade, shade, shade))
+        return doc.tobytes()
+    finally:
+        doc.close()
+
+
+def page_shades(pdf):
+    """Read the centre gray level of each page of a rendered PDF."""
+    with renderer.fitz.open(stream=pdf, filetype="pdf") as doc:
+        result = []
+        for page in doc:
+            pix = page.get_pixmap(colorspace=renderer.fitz.csGRAY)
+            result.append(pix.pixel(pix.width // 2, pix.height // 2)[0])
+        return result
+
+
+def png_gray(data, x_ratio, y_ratio=0.5):
+    with Image.open(io.BytesIO(data)) as image:
+        gray = image.convert("L")
+        return gray.getpixel((int(gray.width * x_ratio), int(gray.height * y_ratio)))
+
+
 class ServiceTest(unittest.TestCase):
     def setUp(self):
         self.client = gateway.app.test_client()
@@ -24,6 +52,12 @@ class ServiceTest(unittest.TestCase):
         self.pdf = buf.getvalue()
 
         def in_process(path, data, **headers):
+            if isinstance(data, tuple):
+                chunks, length = data
+                headers["Content-Length"] = str(length)
+                data = b"".join(chunks)
+            elif not isinstance(data, (bytes, bytearray)):
+                data = b"".join(data)
             response = renderer.app.test_client().post(path, data=data, headers=headers)
             if response.status_code != 200:
                 gateway.fail(response.get_data(as_text=True), response.status_code)
